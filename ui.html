@@ -1,0 +1,969 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NetPulse AI — Network Congestion Prediction</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Rajdhani:wght@300;400;500;600;700&family=Orbitron:wght@400;700;900&display=swap');
+
+  :root {
+    --bg: #060a0f;
+    --panel: #0b1320;
+    --border: #1a2d4a;
+    --accent: #00d4ff;
+    --accent2: #ff6b35;
+    --accent3: #39ff14;
+    --warn: #ffcc00;
+    --danger: #ff1744;
+    --text: #c8dff0;
+    --dim: #4a6a8a;
+    --glow: 0 0 20px rgba(0,212,255,0.4);
+    --glow-g: 0 0 20px rgba(57,255,20,0.4);
+    --glow-r: 0 0 20px rgba(255,23,68,0.4);
+  }
+
+  * { margin:0; padding:0; box-sizing:border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 14px;
+    overflow-x: hidden;
+    min-height: 100vh;
+    position: relative;
+  }
+
+  body::before {
+    content:'';
+    position:fixed;
+    inset:0;
+    background:
+      radial-gradient(ellipse 80% 50% at 20% 20%, rgba(0,80,160,0.08) 0%, transparent 60%),
+      radial-gradient(ellipse 60% 40% at 80% 80%, rgba(0,212,255,0.04) 0%, transparent 50%);
+    pointer-events:none;
+    z-index:0;
+  }
+
+  body::after {
+    content:'';
+    position:fixed;
+    inset:0;
+    background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.03) 2px, rgba(0,0,0,0.03) 4px);
+    pointer-events:none;
+    z-index:1000;
+  }
+
+  header {
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    padding: 14px 28px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(11,19,32,0.95);
+    backdrop-filter: blur(10px);
+    position:sticky; top:0; z-index:100;
+  }
+
+  .logo { display:flex; align-items:center; gap:14px; }
+  .logo-icon {
+    width:38px; height:38px;
+    background: linear-gradient(135deg, #00d4ff, #0066ff);
+    clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
+    display:flex; align-items:center; justify-content:center;
+    font-size:18px; box-shadow: var(--glow);
+    animation: pulse-logo 3s ease-in-out infinite;
+  }
+  @keyframes pulse-logo {
+    0%,100%{box-shadow:0 0 20px rgba(0,212,255,0.4)}
+    50%{box-shadow:0 0 40px rgba(0,212,255,0.8)}
+  }
+  .logo-text { font-family:'Orbitron',monospace; font-weight:700; font-size:20px; color:#fff; letter-spacing:2px; }
+  .logo-sub { font-family:'Share Tech Mono',monospace; font-size:10px; color:var(--dim); letter-spacing:3px; }
+
+  .header-stats { display:flex; gap:24px; align-items:center; }
+  .hstat { text-align:center; border-left:1px solid var(--border); padding-left:20px; }
+  .hstat-val { font-family:'Orbitron',monospace; font-size:18px; font-weight:700; }
+  .hstat-label { font-size:10px; color:var(--dim); letter-spacing:2px; text-transform:uppercase; }
+
+  .status-pill {
+    display:flex; align-items:center; gap:8px;
+    background: rgba(57,255,20,0.1);
+    border:1px solid rgba(57,255,20,0.3);
+    border-radius:20px; padding:6px 14px;
+    font-family:'Share Tech Mono'; font-size:11px; color:var(--accent3);
+  }
+  .status-dot {
+    width:8px; height:8px; border-radius:50%;
+    background: var(--accent3);
+    animation: blink 1s ease-in-out infinite;
+  }
+  @keyframes blink {0%,100%{opacity:1}50%{opacity:0.3}}
+
+  .main {
+    display:grid;
+    grid-template-columns: 280px 1fr 280px;
+    grid-template-rows: auto auto;
+    gap:0;
+    position:relative; z-index:1;
+  }
+
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    padding:18px;
+    position:relative;
+    overflow:hidden;
+  }
+  .panel::before {
+    content:'';
+    position:absolute;
+    top:0; left:0; right:0; height:1px;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    opacity:0.5;
+  }
+  .panel-title {
+    font-family:'Orbitron',monospace;
+    font-size:10px; letter-spacing:3px;
+    color:var(--dim); text-transform:uppercase;
+    margin-bottom:16px;
+    display:flex; align-items:center; gap:8px;
+  }
+  .panel-title::before {
+    content:''; display:block;
+    width:4px; height:4px;
+    background: var(--accent);
+    border-radius:50%;
+    box-shadow: var(--glow);
+  }
+
+  .map-container {
+    grid-column:2; grid-row:1;
+    position:relative;
+    background: var(--panel);
+    border:1px solid var(--border);
+  }
+  #networkCanvas { display:block; width:100%; height:520px; }
+
+  .prediction-bar {
+    grid-column:1/-1;
+    background: rgba(0,20,40,0.8);
+    border:1px solid var(--border);
+    border-top:2px solid var(--accent);
+    padding:12px 24px;
+    display:flex; align-items:center; gap:24px;
+    overflow-x:auto;
+  }
+  .pred-title {
+    font-family:'Orbitron',monospace;
+    font-size:10px; letter-spacing:3px;
+    color:var(--accent); white-space:nowrap;
+    display:flex; align-items:center; gap:8px;
+  }
+  .pred-segments { display:flex; gap:4px; flex:1; }
+  .pred-seg {
+    flex:1; height:32px; border-radius:2px;
+    position:relative; cursor:pointer; transition:transform 0.2s;
+    display:flex; align-items:center; justify-content:center;
+    font-family:'Share Tech Mono'; font-size:9px; color:rgba(255,255,255,0.6);
+  }
+  .pred-seg:hover { transform:scaleY(1.2); }
+  .pred-legend { display:flex; gap:16px; white-space:nowrap; }
+  .leg { display:flex; align-items:center; gap:6px; font-family:'Share Tech Mono'; font-size:10px; color:var(--dim); }
+  .leg-dot { width:8px; height:8px; border-radius:50%; }
+
+  .left-panel { grid-column:1; grid-row:1; }
+
+  .node-item {
+    display:flex; align-items:center; gap:10px;
+    padding:8px 10px; margin-bottom:4px;
+    border-radius:4px;
+    background: rgba(0,0,0,0.3);
+    border:1px solid var(--border);
+    cursor:pointer; transition:all 0.2s;
+  }
+  .node-item:hover { border-color:var(--accent); background:rgba(0,212,255,0.05); }
+  .node-item.selected { border-color:var(--accent); background:rgba(0,212,255,0.1); }
+  .node-dot { width:10px; height:10px; border-radius:50%; flex-shrink:0; }
+  .node-info { flex:1; min-width:0; }
+  .node-name { font-weight:600; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .node-role { font-family:'Share Tech Mono'; font-size:9px; color:var(--dim); }
+  .node-load { font-family:'Orbitron',monospace; font-size:11px; font-weight:700; }
+
+  .mini-bar { height:3px; border-radius:2px; margin-top:4px; background: rgba(255,255,255,0.1); overflow:hidden; }
+  .mini-bar-fill { height:100%; border-radius:2px; transition:width 0.5s ease; }
+
+  .right-panel { grid-column:3; grid-row:1; }
+
+  .metric {
+    display:flex; justify-content:space-between; align-items:flex-end;
+    padding:8px 0; border-bottom:1px solid rgba(26,45,74,0.5);
+  }
+  .metric-label { font-size:11px; color:var(--dim); text-transform:uppercase; letter-spacing:1px; }
+  .metric-val { font-family:'Orbitron',monospace; font-size:15px; font-weight:700; }
+
+  .gauge-wrap { position:relative; width:120px; height:60px; margin:0 auto 12px; overflow:hidden; }
+  .gauge-svg { width:100%; height:100%; }
+
+  .alert-feed {
+    max-height:160px; overflow-y:auto;
+    scrollbar-width:thin; scrollbar-color: var(--border) transparent;
+  }
+  .alert-item {
+    display:flex; gap:8px; padding:6px 8px; margin-bottom:3px;
+    border-radius:3px; border-left:2px solid;
+    background: rgba(0,0,0,0.3);
+    animation: slide-in 0.3s ease;
+    font-size:11px;
+  }
+  @keyframes slide-in {from{opacity:0;transform:translateX(-10px)}to{opacity:1;transform:translateX(0)}}
+  .alert-item.critical { border-color:var(--danger); }
+  .alert-item.warn { border-color:var(--warn); }
+  .alert-item.info { border-color:var(--accent); }
+  .alert-time { font-family:'Share Tech Mono'; font-size:9px; color:var(--dim); white-space:nowrap; }
+  .alert-msg { color:var(--text); line-height:1.4; }
+
+  .bottom-strip {
+    grid-column:1/-1;
+    display:grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    border-top:1px solid var(--border);
+  }
+
+  .sparkline-panel { padding:16px 20px; border-right:1px solid var(--border); }
+  .spark-canvas { width:100%; height:60px; display:block; }
+
+  .controls-panel {
+    padding:16px 20px;
+    display:flex; gap:12px; align-items:center; flex-wrap:wrap;
+    border-right:1px solid var(--border);
+  }
+  .btn {
+    padding:8px 16px; border:1px solid;
+    border-radius:3px; font-family:'Rajdhani',sans-serif;
+    font-weight:600; font-size:12px; letter-spacing:1px;
+    cursor:pointer; transition:all 0.2s; text-transform:uppercase;
+  }
+  .btn-primary { border-color:var(--accent); color:var(--accent); background:rgba(0,212,255,0.08); }
+  .btn-primary:hover { background:rgba(0,212,255,0.2); box-shadow:var(--glow); }
+  .btn-danger { border-color:var(--danger); color:var(--danger); background:rgba(255,23,68,0.08); }
+  .btn-danger:hover { background:rgba(255,23,68,0.2); }
+  .btn-warn { border-color:var(--warn); color:var(--warn); background:rgba(255,204,0,0.08); }
+  .btn-warn:hover { background:rgba(255,204,0,0.2); }
+  .select-wrap { display:flex; align-items:center; gap:8px; }
+  select {
+    background:rgba(0,0,0,0.5); border:1px solid var(--border);
+    color:var(--text); padding:7px 10px; border-radius:3px;
+    font-family:'Share Tech Mono'; font-size:11px; cursor:pointer;
+  }
+  label { font-size:11px; color:var(--dim); letter-spacing:1px; }
+
+  .flow-panel { padding:16px 20px; }
+  .flow-row { display:flex; align-items:center; gap:10px; margin-bottom:8px; }
+  .flow-label { font-size:11px; color:var(--dim); width:90px; }
+  .flow-bar-bg { flex:1; height:14px; border-radius:2px; background:rgba(0,0,0,0.4); overflow:hidden; position:relative; }
+  .flow-bar-fill {
+    height:100%; border-radius:2px;
+    transition:width 0.6s ease;
+    position:relative; overflow:hidden;
+  }
+  .flow-bar-fill::after {
+    content:''; position:absolute; inset:0;
+    background: linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.2) 50%, transparent 100%);
+    animation: shimmer 2s ease-in-out infinite;
+  }
+  @keyframes shimmer { 0%{transform:translateX(-100%)} 100%{transform:translateX(100%)} }
+  .flow-val { font-family:'Orbitron',monospace; font-size:11px; font-weight:700; width:48px; text-align:right; }
+
+  #tooltip {
+    position:fixed; pointer-events:none; z-index:999;
+    background:rgba(11,19,32,0.97); border:1px solid var(--accent);
+    border-radius:4px; padding:10px 14px;
+    font-family:'Share Tech Mono'; font-size:11px;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.8), var(--glow);
+    display:none; max-width:220px;
+  }
+  #tooltip strong { font-family:'Orbitron',monospace; font-size:12px; color:#fff; display:block; margin-bottom:6px; }
+  #tooltip .tp-row { display:flex; justify-content:space-between; gap:20px; color:var(--dim); margin-bottom:2px; }
+  #tooltip .tp-row span:last-child { color:var(--text); }
+
+  ::-webkit-scrollbar { width:4px; }
+  ::-webkit-scrollbar-track { background:transparent; }
+  ::-webkit-scrollbar-thumb { background:var(--border); border-radius:2px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">⬡</div>
+    <div>
+      <div class="logo-text">NETPULSE AI</div>
+      <div class="logo-sub">Network Congestion Prediction System</div>
+    </div>
+  </div>
+  <div class="header-stats">
+    <div class="hstat">
+      <div class="hstat-val" id="hTotalNodes" style="color:var(--accent)">12</div>
+      <div class="hstat-label">Active Nodes</div>
+    </div>
+    <div class="hstat">
+      <div class="hstat-val" id="hTotalLinks" style="color:var(--accent2)">18</div>
+      <div class="hstat-label">Links</div>
+    </div>
+    <div class="hstat">
+      <div class="hstat-val" id="hAvgLoad" style="color:var(--warn)">--</div>
+      <div class="hstat-label">Avg Load</div>
+    </div>
+    <div class="hstat">
+      <div class="hstat-val" id="hPredCongest" style="color:var(--danger)">--</div>
+      <div class="hstat-label">AI Prediction</div>
+    </div>
+    <div class="status-pill">
+      <div class="status-dot"></div>LIVE SIMULATION
+    </div>
+  </div>
+</header>
+
+<div class="main">
+
+  <div class="panel left-panel">
+    <div class="panel-title">Node Status Monitor</div>
+    <div id="nodeList"></div>
+  </div>
+
+  <div class="map-container">
+    <canvas id="networkCanvas"></canvas>
+  </div>
+
+  <div class="panel right-panel">
+    <div class="panel-title">AI Prediction Engine</div>
+
+    <div class="gauge-wrap">
+      <svg class="gauge-svg" viewBox="0 0 120 60" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="gaugeGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stop-color="#39ff14"/>
+            <stop offset="50%" stop-color="#ffcc00"/>
+            <stop offset="100%" stop-color="#ff1744"/>
+          </linearGradient>
+        </defs>
+        <path d="M10,55 A50,50 0 0,1 110,55" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="10"/>
+        <path id="gaugeFill" d="M10,55 A50,50 0 0,1 110,55" fill="none" stroke="url(#gaugeGrad)" stroke-width="10" stroke-dasharray="157" stroke-dashoffset="100" stroke-linecap="round"/>
+        <line id="gaugeNeedle" x1="60" y1="55" x2="60" y2="15" stroke="#fff" stroke-width="2" stroke-linecap="round"
+              style="transform-origin:60px 55px; transform:rotate(-90deg); transition:transform 0.8s ease;"/>
+        <circle cx="60" cy="55" r="4" fill="var(--accent)"/>
+        <text x="8" y="58" fill="#39ff14" font-size="7" font-family="Orbitron">0</text>
+        <text x="53" y="8" fill="#ffcc00" font-size="7" font-family="Orbitron">50</text>
+        <text x="105" y="58" fill="#ff1744" font-size="7" font-family="Orbitron">100</text>
+      </svg>
+    </div>
+    <div style="text-align:center; margin-bottom:14px;">
+      <div style="font-family:Orbitron; font-size:24px; font-weight:700;" id="confScore">--</div>
+      <div style="font-size:10px; color:var(--dim); letter-spacing:2px;">CONGESTION PROBABILITY</div>
+    </div>
+
+    <div class="metric">
+      <div class="metric-label">Throughput</div>
+      <div class="metric-val" id="mThroughput" style="color:var(--accent3)">--</div>
+    </div>
+    <div class="metric">
+      <div class="metric-label">Avg Latency</div>
+      <div class="metric-val" id="mLatency" style="color:var(--accent)">--</div>
+    </div>
+    <div class="metric">
+      <div class="metric-label">Packet Loss</div>
+      <div class="metric-val" id="mPktLoss" style="color:var(--warn)">--</div>
+    </div>
+    <div class="metric">
+      <div class="metric-label">Jitter</div>
+      <div class="metric-val" id="mJitter" style="color:var(--accent2)">--</div>
+    </div>
+
+    <br>
+    <div class="panel-title">Alert Feed</div>
+    <div class="alert-feed" id="alertFeed"></div>
+  </div>
+
+  <div class="prediction-bar">
+    <div class="pred-title">⬡ AI FORECAST — 30s WINDOW</div>
+    <div class="pred-segments" id="predSegments"></div>
+    <div class="pred-legend">
+      <div class="leg"><div class="leg-dot" style="background:#39ff14"></div>LOW</div>
+      <div class="leg"><div class="leg-dot" style="background:#ffcc00"></div>MED</div>
+      <div class="leg"><div class="leg-dot" style="background:#ff6b35"></div>HIGH</div>
+      <div class="leg"><div class="leg-dot" style="background:#ff1744"></div>CRIT</div>
+    </div>
+  </div>
+
+  <div class="bottom-strip">
+    <div class="sparkline-panel">
+      <div class="panel-title" style="margin-bottom:8px">Traffic History (60s)</div>
+      <canvas class="spark-canvas" id="sparkCanvas"></canvas>
+    </div>
+
+    <div class="controls-panel">
+      <div class="panel-title" style="margin-bottom:0; width:100%">Simulation Controls</div>
+      <div class="select-wrap">
+        <label>SCENARIO</label>
+        <select id="scenarioSelect">
+          <option value="normal">Normal Traffic</option>
+          <option value="peak">Peak Hours</option>
+          <option value="ddos">DDoS Attack</option>
+          <option value="outage">Node Outage</option>
+          <option value="burst">Traffic Burst</option>
+        </select>
+      </div>
+      <button class="btn btn-primary" onclick="injectTrafficSpike()">⚡ Inject Spike</button>
+      <button class="btn btn-danger" onclick="triggerCongestion()">🔴 Force Congestion</button>
+      <button class="btn btn-warn" onclick="resetSim()">↺ Reset</button>
+    </div>
+
+    <div class="flow-panel">
+      <div class="panel-title" style="margin-bottom:10px">Traffic Type Breakdown</div>
+      <div class="flow-row">
+        <div class="flow-label">HTTP/HTTPS</div>
+        <div class="flow-bar-bg"><div class="flow-bar-fill" id="fb-http" style="background:var(--accent)"></div></div>
+        <div class="flow-val" id="fv-http" style="color:var(--accent)">--</div>
+      </div>
+      <div class="flow-row">
+        <div class="flow-label">Video Stream</div>
+        <div class="flow-bar-bg"><div class="flow-bar-fill" id="fb-video" style="background:var(--accent2)"></div></div>
+        <div class="flow-val" id="fv-video" style="color:var(--accent2)">--</div>
+      </div>
+      <div class="flow-row">
+        <div class="flow-label">P2P / IoT</div>
+        <div class="flow-bar-bg"><div class="flow-bar-fill" id="fb-p2p" style="background:var(--warn)"></div></div>
+        <div class="flow-val" id="fv-p2p" style="color:var(--warn)">--</div>
+      </div>
+      <div class="flow-row">
+        <div class="flow-label">VoIP / VC</div>
+        <div class="flow-bar-bg"><div class="flow-bar-fill" id="fb-voip" style="background:var(--accent3)"></div></div>
+        <div class="flow-val" id="fv-voip" style="color:var(--accent3)">--</div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<div id="tooltip"></div>
+
+<script>
+const canvas = document.getElementById('networkCanvas');
+const ctx = canvas.getContext('2d');
+
+// ─── Network Topology ───
+const NODES = [
+  { id:0, name:'Core-R1', role:'Core Router', x:0.5,  y:0.18 },
+  { id:1, name:'Core-R2', role:'Core Router', x:0.3,  y:0.35 },
+  { id:2, name:'Core-R3', role:'Core Router', x:0.7,  y:0.35 },
+  { id:3, name:'Dist-SW1',role:'Dist Switch', x:0.18, y:0.55 },
+  { id:4, name:'Dist-SW2',role:'Dist Switch', x:0.42, y:0.55 },
+  { id:5, name:'Dist-SW3',role:'Dist Switch', x:0.62, y:0.55 },
+  { id:6, name:'Dist-SW4',role:'Dist Switch', x:0.82, y:0.55 },
+  { id:7, name:'Edge-01', role:'Edge Node',   x:0.1,  y:0.78 },
+  { id:8, name:'Edge-02', role:'Edge Node',   x:0.28, y:0.78 },
+  { id:9, name:'Edge-03', role:'Edge Node',   x:0.5,  y:0.82 },
+  { id:10,name:'Edge-04', role:'Edge Node',   x:0.72, y:0.78 },
+  { id:11,name:'Edge-05', role:'Edge Node',   x:0.9,  y:0.78 },
+];
+
+const LINKS = [
+  [0,1],[0,2],[1,2],
+  [1,3],[1,4],[2,5],[2,6],
+  [3,7],[3,8],[4,8],[4,9],
+  [5,9],[5,10],[6,10],[6,11],
+  [4,5],
+];
+
+// ─── State ───
+let nodeLoad = new Array(12).fill(0).map(() => 20 + Math.random()*30);
+let linkLoad = new Array(LINKS.length).fill(0).map(() => 15 + Math.random()*25);
+let particles = [];
+let sparkData = [];
+let predData = new Array(30).fill(0).map(() => Math.random()*40);
+let tick = 0;
+let scenario = 'normal';
+let forcedCongestion = false;
+let congestionTimer = 0;
+let selectedNode = -1;
+let alerts = [];
+let hoverNode = -1;
+
+function resizeCanvas() {
+  const rect = canvas.parentElement.getBoundingClientRect();
+  canvas.width = rect.width;
+  canvas.height = 520;
+}
+resizeCanvas();
+window.addEventListener('resize', () => { resizeCanvas(); });
+
+// ─── Scenario Modifiers ───
+const SCENARIO_MODS = {
+  normal: { base:25, variance:20, trend:0   },
+  peak:   { base:55, variance:25, trend:0.3 },
+  ddos:   { base:80, variance:15, trend:0.8 },
+  outage: { base:40, variance:30, trend:0   },
+  burst:  { base:35, variance:45, trend:0.2 },
+};
+
+// ─── AI Prediction Engine ───
+function aiPredict(loads, links) {
+  const avgLoad = loads.reduce((a,b)=>a+b,0)/loads.length;
+  const maxLoad = Math.max(...loads);
+  const avgLink = links.reduce((a,b)=>a+b,0)/links.length;
+  const maxLink = Math.max(...links);
+  const mod = SCENARIO_MODS[scenario];
+  const base = avgLoad*0.3 + maxLoad*0.25 + avgLink*0.2 + maxLink*0.25;
+  const noise = (Math.random()-0.5)*8;
+  const trend = mod.trend * 15;
+  return Math.max(0, Math.min(100, base + noise + trend + (forcedCongestion ? 35:0)));
+}
+
+// ─── Simulation Update ───
+function update() {
+  const mod = SCENARIO_MODS[scenario];
+  tick++;
+
+  if (forcedCongestion) {
+    congestionTimer--;
+    if (congestionTimer <= 0) forcedCongestion = false;
+  }
+
+  nodeLoad = nodeLoad.map((v, i) => {
+    let target = mod.base + mod.variance*(Math.random()-0.5);
+    if (forcedCongestion && i < 5) target += 35;
+    if (scenario === 'outage' && i === 3) target = 5;
+    const drift = (target - v) * 0.08 + (Math.random()-0.5)*3;
+    return Math.max(0, Math.min(100, v + drift));
+  });
+
+  linkLoad = linkLoad.map((v, i) => {
+    const [a,b] = LINKS[i];
+    const avg = (nodeLoad[a] + nodeLoad[b]) / 2;
+    const drift = (avg*0.8 - v)*0.1 + (Math.random()-0.5)*4;
+    return Math.max(0, Math.min(100, v + drift));
+  });
+
+  const congProb = aiPredict(nodeLoad, linkLoad);
+
+  sparkData.push(congProb);
+  if (sparkData.length > 60) sparkData.shift();
+
+  predData.shift();
+  const futureNoise = (Math.random()-0.5)*20;
+  predData.push(Math.max(0, Math.min(100, congProb + futureNoise + SCENARIO_MODS[scenario].trend*10)));
+
+  LINKS.forEach(([a,b], i) => {
+    if (linkLoad[i] > 30 && Math.random() < linkLoad[i]/500) {
+      spawnParticle(a, b, linkLoad[i]);
+    }
+  });
+
+  particles = particles.filter(p => p.life > 0);
+  particles.forEach(p => {
+    p.t += p.speed;
+    p.life -= 1;
+    if (p.t >= 1) p.life = 0;
+  });
+
+  if (Math.random() < 0.03) generateAlert(congProb);
+
+  updateHeader(congProb);
+  updateGauge(congProb);
+  updateNodeList();
+  updateMetrics(congProb);
+  updatePredTimeline();
+  updateFlowBars();
+  drawSparkline();
+}
+
+function spawnParticle(from, to, load) {
+  const speed = 0.005 + (load/100)*0.02;
+  particles.push({ from, to, t: 0, speed, life: 100/speed, load });
+}
+
+// ─── Alert System ───
+const ALERT_MSGS = {
+  critical: ['Critical congestion on backbone link','Packet loss exceeding threshold','Core router CPU at 95%+','BGP session instability detected'],
+  warn:     ['High traffic on distribution layer','Link utilization above 80%','Latency spike on Edge-03','Jitter threshold exceeded'],
+  info:     ['Traffic rerouted via backup path','AI model updated prediction','New traffic burst detected','Load balancing triggered'],
+};
+
+function generateAlert(prob) {
+  let type, msgs;
+  if (prob > 75) { type='critical'; msgs=ALERT_MSGS.critical; }
+  else if (prob > 45) { type='warn'; msgs=ALERT_MSGS.warn; }
+  else { type='info'; msgs=ALERT_MSGS.info; }
+
+  const msg = msgs[Math.floor(Math.random()*msgs.length)];
+  const now = new Date();
+  const time = now.toTimeString().slice(0,8);
+  alerts.unshift({ type, msg, time });
+  if (alerts.length > 20) alerts.pop();
+
+  const feed = document.getElementById('alertFeed');
+  const el = document.createElement('div');
+  el.className = `alert-item ${type}`;
+  el.innerHTML = `<div class="alert-time">${time}</div><div class="alert-msg">${msg}</div>`;
+  feed.insertBefore(el, feed.firstChild);
+  while (feed.children.length > 12) feed.removeChild(feed.lastChild);
+}
+
+// ─── Color coding ───
+function loadColor(v) {
+  if (v < 40) return '#39ff14';
+  if (v < 65) return '#ffcc00';
+  if (v < 80) return '#ff6b35';
+  return '#ff1744';
+}
+
+// ─── Header update ───
+function updateHeader(prob) {
+  const avg = nodeLoad.reduce((a,b)=>a+b,0)/nodeLoad.length;
+  document.getElementById('hAvgLoad').textContent = avg.toFixed(0)+'%';
+  document.getElementById('hAvgLoad').style.color = loadColor(avg);
+  const label = prob<40?'LOW':prob<65?'MODERATE':prob<80?'HIGH':'CRITICAL';
+  document.getElementById('hPredCongest').textContent = label;
+  document.getElementById('hPredCongest').style.color = loadColor(prob);
+}
+
+// ─── Gauge update ───
+function updateGauge(prob) {
+  const circumference = 157;
+  const offset = circumference - (prob/100)*circumference;
+  document.getElementById('gaugeFill').style.strokeDashoffset = offset;
+  const angle = -90 + (prob/100)*180;
+  document.getElementById('gaugeNeedle').style.transform = `rotate(${angle}deg)`;
+  document.getElementById('confScore').textContent = prob.toFixed(1)+'%';
+  document.getElementById('confScore').style.color = loadColor(prob);
+}
+
+// ─── Node list update ───
+function updateNodeList() {
+  const list = document.getElementById('nodeList');
+  list.innerHTML = NODES.map((n,i) => {
+    const v = nodeLoad[i];
+    const col = loadColor(v);
+    return `<div class="node-item ${selectedNode===i?'selected':''}" onclick="selectNode(${i})">
+      <div class="node-dot" style="background:${col};box-shadow:0 0 8px ${col}"></div>
+      <div class="node-info">
+        <div class="node-name">${n.name}</div>
+        <div class="node-role">${n.role}</div>
+        <div class="mini-bar"><div class="mini-bar-fill" style="width:${v}%;background:${col}"></div></div>
+      </div>
+      <div class="node-load" style="color:${col}">${v.toFixed(0)}%</div>
+    </div>`;
+  }).join('');
+}
+
+// ─── Metrics update ───
+function updateMetrics(prob) {
+  const avg = nodeLoad.reduce((a,b)=>a+b,0)/nodeLoad.length;
+  const throughput = Math.max(100, 1000 - avg*8 - (Math.random()-0.5)*50);
+  const latency    = 5 + avg*0.8 + (Math.random()-0.5)*10;
+  const pktLoss    = Math.max(0, (avg-50)*0.15 + Math.random()*0.5);
+  const jitter     = 1 + avg*0.05 + Math.random()*3;
+
+  document.getElementById('mThroughput').textContent = throughput.toFixed(0)+' Mbps';
+  document.getElementById('mLatency').textContent    = latency.toFixed(1)+' ms';
+  document.getElementById('mPktLoss').textContent    = pktLoss.toFixed(2)+'%';
+  document.getElementById('mJitter').textContent     = jitter.toFixed(1)+' ms';
+  document.getElementById('mPktLoss').style.color    = pktLoss < 0.5 ? 'var(--accent3)' : pktLoss < 2 ? 'var(--warn)' : 'var(--danger)';
+}
+
+// ─── Prediction timeline ───
+function updatePredTimeline() {
+  const wrap = document.getElementById('predSegments');
+  wrap.innerHTML = predData.map((v,i) => {
+    const col = v<40?'#39ff14':v<65?'#ffcc00':v<80?'#ff6b35':'#ff1744';
+    const h = 20 + (v/100)*80;
+    return `<div class="pred-seg" style="background:${col};opacity:${0.4+v/150};height:${h}%;align-self:flex-end" title="${v.toFixed(0)}%"></div>`;
+  }).join('');
+}
+
+// ─── Flow bars ───
+function updateFlowBars() {
+  const http  = 35 + (Math.random()-0.5)*10;
+  const video = 28 + (Math.random()-0.5)*8;
+  const p2p   = 22 + (Math.random()-0.5)*6;
+  const voip  = Math.max(0, 100-http-video-p2p);
+  [['http',http],['video',video],['p2p',p2p],['voip',voip]].forEach(([k,v]) => {
+    document.getElementById(`fb-${k}`).style.width = v+'%';
+    document.getElementById(`fv-${k}`).textContent = v.toFixed(0)+'%';
+  });
+}
+
+// ─── Sparkline ───
+function drawSparkline() {
+  const sc = document.getElementById('sparkCanvas');
+  const sctx = sc.getContext('2d');
+  const w = sc.width = sc.offsetWidth * window.devicePixelRatio;
+  const h = sc.height = sc.offsetHeight * window.devicePixelRatio;
+  sctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+  const rw = sc.offsetWidth, rh = sc.offsetHeight;
+  sctx.clearRect(0,0,rw,rh);
+  if (sparkData.length < 2) return;
+
+  const step = rw/(sparkData.length-1);
+  const toY = v => rh - (v/100)*rh*0.9 - rh*0.05;
+
+  const grad = sctx.createLinearGradient(0,0,0,rh);
+  grad.addColorStop(0, 'rgba(0,212,255,0.3)');
+  grad.addColorStop(1, 'rgba(0,212,255,0)');
+  sctx.beginPath();
+  sctx.moveTo(0, toY(sparkData[0]));
+  sparkData.forEach((v,i) => sctx.lineTo(i*step, toY(v)));
+  sctx.lineTo((sparkData.length-1)*step, rh);
+  sctx.lineTo(0, rh);
+  sctx.closePath();
+  sctx.fillStyle = grad;
+  sctx.fill();
+
+  sctx.beginPath();
+  sctx.moveTo(0, toY(sparkData[0]));
+  sparkData.forEach((v,i) => sctx.lineTo(i*step, toY(v)));
+  sctx.strokeStyle = '#00d4ff';
+  sctx.lineWidth = 2;
+  sctx.shadowColor = '#00d4ff';
+  sctx.shadowBlur = 8;
+  sctx.stroke();
+  sctx.shadowBlur = 0;
+
+  sctx.beginPath();
+  sctx.moveTo(0, toY(70));
+  sctx.lineTo(rw, toY(70));
+  sctx.strokeStyle = 'rgba(255,23,68,0.4)';
+  sctx.lineWidth = 1;
+  sctx.setLineDash([4,4]);
+  sctx.stroke();
+  sctx.setLineDash([]);
+}
+
+// ─── Canvas rendering ───
+function getNodePos(i) {
+  return { x: NODES[i].x * canvas.width, y: NODES[i].y * canvas.height };
+}
+function getNodeRadius(i) {
+  if (NODES[i].role === 'Core Router') return 22;
+  if (NODES[i].role === 'Dist Switch') return 18;
+  return 14;
+}
+
+function drawFrame() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  ctx.strokeStyle = 'rgba(26,45,74,0.3)';
+  ctx.lineWidth = 0.5;
+  for (let x=0; x<canvas.width; x+=40) {
+    ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,canvas.height); ctx.stroke();
+  }
+  for (let y=0; y<canvas.height; y+=40) {
+    ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(canvas.width,y); ctx.stroke();
+  }
+
+  LINKS.forEach(([a,b], i) => {
+    const pa = getNodePos(a), pb = getNodePos(b);
+    const v = linkLoad[i];
+    const col = loadColor(v);
+
+    ctx.beginPath();
+    ctx.moveTo(pa.x, pa.y); ctx.lineTo(pb.x, pb.y);
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 8;
+    ctx.globalAlpha = 0.08;
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+
+    ctx.beginPath();
+    ctx.moveTo(pa.x, pa.y); ctx.lineTo(pb.x, pb.y);
+    const grad = ctx.createLinearGradient(pa.x,pa.y,pb.x,pb.y);
+    grad.addColorStop(0, col+'80');
+    grad.addColorStop(0.5, col);
+    grad.addColorStop(1, col+'80');
+    ctx.strokeStyle = grad;
+    ctx.lineWidth = 1.5 + (v/100)*3;
+    ctx.shadowColor = col;
+    ctx.shadowBlur = v>70?12:4;
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    if (v > 60) {
+      const mx=(pa.x+pb.x)/2, my=(pa.y+pb.y)/2;
+      ctx.font = '10px Share Tech Mono';
+      ctx.fillStyle = col;
+      ctx.textAlign = 'center';
+      ctx.fillText(v.toFixed(0)+'%', mx, my-6);
+    }
+  });
+
+  particles.forEach(p => {
+    const pa = getNodePos(p.from), pb = getNodePos(p.to);
+    const x = pa.x + (pb.x-pa.x)*p.t;
+    const y = pa.y + (pb.y-pa.y)*p.t;
+    const col = loadColor(p.load);
+    const alpha = (p.life > 20) ? 1 : p.life/20;
+    ctx.beginPath();
+    ctx.arc(x, y, 2.5, 0, Math.PI*2);
+    ctx.fillStyle = col;
+    ctx.globalAlpha = alpha;
+    ctx.shadowColor = col;
+    ctx.shadowBlur = 8;
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.globalAlpha = 1;
+  });
+
+  NODES.forEach((n, i) => {
+    const p = getNodePos(i);
+    const r = getNodeRadius(i);
+    const v = nodeLoad[i];
+    const col = loadColor(v);
+    const isHover = hoverNode === i;
+    const isSelected = selectedNode === i;
+
+    if (v > 70 || isSelected) {
+      const pulse = 1 + 0.15*Math.sin(tick*0.1 + i);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, r*1.6*pulse, 0, Math.PI*2);
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 1;
+      ctx.globalAlpha = 0.3;
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+
+    const grd = ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,r*2);
+    grd.addColorStop(0, col+'40');
+    grd.addColorStop(1, 'transparent');
+    ctx.fillStyle = grd;
+    ctx.beginPath();
+    ctx.arc(p.x,p.y,r*2,0,Math.PI*2);
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, r, 0, Math.PI*2);
+    ctx.fillStyle = '#0b1320';
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, r, -Math.PI/2, -Math.PI/2 + (v/100)*Math.PI*2);
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 4;
+    ctx.shadowColor = col;
+    ctx.shadowBlur = 8;
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, r, 0, Math.PI*2);
+    ctx.strokeStyle = isHover||isSelected ? col : '#1a2d4a';
+    ctx.lineWidth = isHover||isSelected ? 2 : 1;
+    ctx.stroke();
+
+    const icons = {'Core Router':'◈','Dist Switch':'◇','Edge Node':'○'};
+    ctx.fillStyle = col;
+    ctx.font = `bold ${r*0.55}px Orbitron,monospace`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(icons[n.role]||'●', p.x, p.y);
+    ctx.textBaseline = 'alphabetic';
+
+    ctx.fillStyle = isHover||isSelected ? '#fff' : '#c8dff0';
+    ctx.font = `${r < 18 ? 9 : 10}px Rajdhani,sans-serif`;
+    ctx.fillText(n.name, p.x, p.y + r + 12);
+
+    ctx.fillStyle = col;
+    ctx.font = `bold ${r<18?8:9}px Share Tech Mono`;
+    ctx.fillText(v.toFixed(0)+'%', p.x, p.y + r + 22);
+  });
+}
+
+// ─── Interactions ───
+function selectNode(i) {
+  selectedNode = selectedNode === i ? -1 : i;
+  updateNodeList();
+}
+
+canvas.addEventListener('mousemove', (e) => {
+  const rect = canvas.getBoundingClientRect();
+  const mx = (e.clientX - rect.left) * (canvas.width/rect.width);
+  const my = (e.clientY - rect.top) * (canvas.height/rect.height);
+  let found = -1;
+  NODES.forEach((n,i) => {
+    const p = getNodePos(i);
+    const r = getNodeRadius(i);
+    const dx = mx-p.x, dy = my-p.y;
+    if (Math.sqrt(dx*dx+dy*dy) < r+8) found = i;
+  });
+  hoverNode = found;
+  const tooltip = document.getElementById('tooltip');
+  if (found >= 0) {
+    const n = NODES[found];
+    const v = nodeLoad[found];
+    const links = LINKS.filter(([a,b]) => a===found||b===found);
+    const avgLink = links.reduce((acc,[a,b],i)=>{
+      const idx = LINKS.findIndex(([la,lb])=>la===a&&lb===b);
+      return acc+(linkLoad[idx]||0);
+    },0)/Math.max(links.length,1);
+    tooltip.style.display = 'block';
+    tooltip.style.left = (e.clientX+16)+'px';
+    tooltip.style.top  = (e.clientY-10)+'px';
+    tooltip.innerHTML = `
+      <strong>${n.name}</strong>
+      <div class="tp-row"><span>Role</span><span>${n.role}</span></div>
+      <div class="tp-row"><span>CPU Load</span><span style="color:${loadColor(v)}">${v.toFixed(1)}%</span></div>
+      <div class="tp-row"><span>Avg Link</span><span style="color:${loadColor(avgLink)}">${avgLink.toFixed(1)}%</span></div>
+      <div class="tp-row"><span>Connected</span><span>${links.length} links</span></div>
+      <div class="tp-row"><span>Status</span><span style="color:${v<80?'#39ff14':'#ff1744'}">${v<80?'ONLINE':'STRESSED'}</span></div>`;
+  } else {
+    tooltip.style.display = 'none';
+  }
+});
+canvas.addEventListener('mouseleave', () => {
+  hoverNode = -1;
+  document.getElementById('tooltip').style.display='none';
+});
+canvas.addEventListener('click', (e) => {
+  if (hoverNode >= 0) selectNode(hoverNode);
+});
+
+// ─── Control buttons ───
+function injectTrafficSpike() {
+  const spike = 30 + Math.random()*40;
+  nodeLoad = nodeLoad.map(v => Math.min(100, v + spike*(Math.random()*0.5+0.5)));
+  alerts.unshift({type:'warn',msg:'Manual traffic spike injected',time:new Date().toTimeString().slice(0,8)});
+}
+function triggerCongestion() {
+  forcedCongestion = true;
+  congestionTimer = 80;
+  alerts.unshift({type:'critical',msg:'Forced congestion event triggered',time:new Date().toTimeString().slice(0,8)});
+}
+function resetSim() {
+  nodeLoad = nodeLoad.map(() => 20 + Math.random()*30);
+  linkLoad = linkLoad.map(() => 15 + Math.random()*25);
+  forcedCongestion = false; congestionTimer = 0;
+  particles = []; sparkData = [];
+  predData = new Array(30).fill(0).map(() => Math.random()*40);
+  alerts = [];
+  document.getElementById('alertFeed').innerHTML = '';
+  scenario = 'normal';
+  document.getElementById('scenarioSelect').value = 'normal';
+}
+document.getElementById('scenarioSelect').addEventListener('change', function() {
+  scenario = this.value;
+  generateAlert(50);
+});
+
+// ─── Main Loop ───
+function loop() {
+  update();
+  drawFrame();
+  requestAnimationFrame(loop);
+}
+updateNodeList();
+loop();
+</script>
+</body>
+</html>
